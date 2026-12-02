@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
-import '../models/ui_state.dart';
+import '../local/registro_tecnico.dart';
 import '../models/contenido_tienda.dart';
 import '../models/producto.dart';
+import '../models/ui_state.dart';
 import '../network/api_service.dart';
 import '../repositories/autenticacion_repository.dart';
+import '../repositories/avisos_repository.dart';
 import '../repositories/carrito_repository.dart';
 import '../repositories/catalogo_repository.dart';
 import '../repositories/contenido_tienda_repository.dart';
 import '../repositories/sesion_repository.dart';
+import '../util/formato_fecha.dart';
 import '../viewmodels/carrito_view_model.dart';
 import '../viewmodels/catalogo_view_model.dart';
 import '../viewmodels/contenido_tienda_view_model.dart';
@@ -18,8 +23,8 @@ import 'acceso_screen.dart';
 import 'buzon_sugerencias_screen.dart';
 import 'carrito_screen.dart';
 import 'catalogo_screen.dart';
-import 'pedidos_screen.dart';
 import 'ods12_screen.dart';
+import 'pedidos_screen.dart';
 import 'widgets/ui_components.dart';
 
 class InicioScreen extends StatefulWidget {
@@ -28,17 +33,22 @@ class InicioScreen extends StatefulWidget {
     required this.apiService,
     required this.autenticacionRepository,
     required this.sesionRepository,
+    this.avisosRepository,
   });
 
   final ApiService apiService;
   final AutenticacionRepository autenticacionRepository;
   final SesionRepository sesionRepository;
 
+  /// Revisión de avisos de pedidos y promociones (PB10 y PB11).
+  final AvisosRepository? avisosRepository;
+
   @override
   State<InicioScreen> createState() => _InicioScreenState();
 }
 
-class _InicioScreenState extends State<InicioScreen> {
+class _InicioScreenState extends State<InicioScreen>
+    with WidgetsBindingObserver {
   late final InicioViewModel _inicioViewModel;
   late final CatalogoViewModel _catalogoViewModel;
   late final ContenidoTiendaViewModel _contenidoViewModel;
@@ -47,10 +57,13 @@ class _InicioScreenState extends State<InicioScreen> {
   final List<Widget?> _paginas = List<Widget?>.filled(6, null);
   int _indiceSeleccionado = 0;
   final ScrollController _promocionesController = ScrollController();
+  Timer? _temporizadorAvisos;
+  bool _revisandoAvisos = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _inicioViewModel = InicioViewModel(widget.apiService)..verificarApi();
     _catalogoViewModel = CatalogoViewModel(
       CatalogoRepository(widget.apiService),
@@ -61,10 +74,48 @@ class _InicioScreenState extends State<InicioScreen> {
     _carritoViewModel = CarritoViewModel(CarritoRepository(widget.apiService));
     _cargarCarritoSiHaySesion();
     _paginas[0] = _buildHomePage();
+    if (widget.avisosRepository != null) {
+      // Revisión al abrir la app y luego cada 2 minutos mientras está abierta.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revisarAvisos());
+      _temporizadorAvisos = Timer.periodic(
+        const Duration(minutes: 2),
+        (_) => _revisarAvisos(),
+      );
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _revisarAvisos();
+  }
+
+  /// PB11/PB10: compara pedidos y promociones con lo último visto y avisa.
+  Future<void> _revisarAvisos() async {
+    final avisos = widget.avisosRepository;
+    if (avisos == null || _revisandoAvisos) return;
+    _revisandoAvisos = true;
+    try {
+      final sesion = await widget.sesionRepository.leer();
+      if (sesion == null) return;
+      await avisos.revisarPedidos(sesion);
+      final promociones = _contenidoViewModel.contenido?.promociones;
+      if (promociones != null) {
+        await avisos.revisarPromociones(sesion, promociones);
+      }
+    } catch (e) {
+      // Sin red o sin sesión válida: se volverá a intentar en la próxima revisión.
+      await RegistroTecnico.instancia.advertencia('revision_avisos_fallida', {
+        'tipo': e.runtimeType,
+      });
+    } finally {
+      _revisandoAvisos = false;
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _temporizadorAvisos?.cancel();
     _busquedaController.dispose();
     _promocionesController.dispose();
     _inicioViewModel.dispose();
@@ -173,6 +224,7 @@ class _InicioScreenState extends State<InicioScreen> {
       repository: widget.autenticacionRepository,
       apiService: widget.apiService,
       carritoViewModel: _carritoViewModel,
+      avisosRepository: widget.avisosRepository,
     ),
     5 => const Ods12Screen(),
     _ => const SizedBox.shrink(),
@@ -283,7 +335,11 @@ class _InicioScreenState extends State<InicioScreen> {
               if (_catalogoViewModel.desdeCache ||
                   _contenidoViewModel.desdeCache) ...[
                 const SizedBox(height: 8),
-                const _AvisoCacheOffline(),
+                _AvisoCacheOffline(
+                  fecha:
+                      _catalogoViewModel.fechaDatosGuardados ??
+                      _contenidoViewModel.fechaDatosGuardados,
+                ),
               ],
               const SizedBox(height: 22),
               if (contenido?.carrusel.isNotEmpty == true) ...[
@@ -1109,19 +1165,21 @@ class _EstadoServidor extends StatelessWidget {
 }
 
 class _AvisoCacheOffline extends StatelessWidget {
-  const _AvisoCacheOffline();
+  const _AvisoCacheOffline({this.fecha});
+  final DateTime? fecha;
   @override
   Widget build(BuildContext context) => Card(
     color: Theme.of(context).colorScheme.tertiaryContainer,
-    child: const Padding(
-      padding: EdgeInsets.all(12),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          Icon(Icons.offline_pin_outlined),
-          SizedBox(width: 8),
+          const Icon(Icons.offline_pin_outlined),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Mostrando datos guardados. El stock y las imágenes podrían estar desactualizados.',
+              '${textoDatosGuardados(fecha)} '
+              'El stock y las imágenes podrían estar desactualizados.',
             ),
           ),
         ],

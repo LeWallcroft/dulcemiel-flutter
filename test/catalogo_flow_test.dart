@@ -11,10 +11,17 @@ import 'package:http/testing.dart';
 
 class _MemoryCache implements JsonCacheStore {
   String? value;
+  DateTime? guardado;
   @override
   Future<String?> read(String key) async => value;
   @override
-  Future<void> write(String key, String value) async => this.value = value;
+  Future<void> write(String key, String value) async {
+    this.value = value;
+    guardado = DateTime(2026, 11, 28, 18, 40);
+  }
+
+  @override
+  Future<DateTime?> updatedAt(String key) async => guardado;
 }
 
 void main() {
@@ -54,6 +61,9 @@ void main() {
         ).cargarProductos();
         expect(offline.desdeCache, isTrue);
         expect(offline.productos.single.id, 7);
+        // PB09: la copia offline informa cuándo se guardó.
+        expect(offline.guardadoEn, DateTime(2026, 11, 28, 18, 40));
+        expect(online.guardadoEn, isNull);
       },
     );
 

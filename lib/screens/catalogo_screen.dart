@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../models/producto.dart';
 import '../network/api_service.dart';
-import '../repositories/catalogo_repository.dart';
 import '../repositories/carrito_repository.dart';
+import '../repositories/catalogo_repository.dart';
+import '../util/formato_fecha.dart';
 import '../viewmodels/carrito_view_model.dart';
 import '../viewmodels/catalogo_view_model.dart';
 import 'widgets/ui_components.dart';
@@ -134,10 +135,11 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                   const SizedBox(height: 8),
                   Card(
                     color: Theme.of(context).colorScheme.tertiaryContainer,
-                    child: const Padding(
-                      padding: EdgeInsets.all(12),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
                       child: Text(
-                        'Catálogo guardado para consulta sin conexión. El stock y las imágenes podrían estar desactualizados.',
+                        '${textoDatosGuardados(_viewModel.fechaDatosGuardados)} '
+                        'El stock y las imágenes podrían estar desactualizados.',
                       ),
                     ),
                   ),

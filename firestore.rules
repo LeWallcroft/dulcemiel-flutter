@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Reglas de Cloud Firestore de Dulce Miel.
+// Despliegue (cuenta con acceso al proyecto dulcemiel-f65a1):
+//   firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Perfil del cliente y sus preferencias de avisos (PB10/PB11):
+    // cada usuario solo puede leer y escribir su propio documento.
+    match /usuarios/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Buzón de sugerencias: cualquier sesión (incluida la anónima) puede crear
+    // su propia sugerencia; nadie las lee ni modifica desde la app.
+    match /buzon_sugerencias/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.mensaje is string
+        && request.resource.data.mensaje.size() >= 10
+        && request.resource.data.mensaje.size() <= 1000
+        && request.resource.data.categoria in ['producto', 'servicio', 'app', 'otro'];
+      allow read, update, delete: if false;
+    }
+
+    // Todo lo demás queda cerrado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -5,10 +5,17 @@ import '../models/producto.dart';
 import '../network/api_service.dart';
 
 class CatalogoSnapshot {
-  const CatalogoSnapshot({required this.productos, required this.desdeCache});
+  const CatalogoSnapshot({
+    required this.productos,
+    required this.desdeCache,
+    this.guardadoEn,
+  });
 
   final List<Producto> productos;
   final bool desdeCache;
+
+  /// Fecha en que se guardó la copia local mostrada (PB09). Solo aplica si desdeCache.
+  final DateTime? guardadoEn;
 }
 
 class CatalogoRepository {
@@ -42,6 +49,7 @@ class CatalogoRepository {
                 decoded.whereType<Map<String, dynamic>>().toList(),
               ),
               desdeCache: true,
+              guardadoEn: await _fechaCache(),
             );
           }
         }
@@ -54,4 +62,12 @@ class CatalogoRepository {
 
   List<Producto> _parsear(List<Map<String, dynamic>> registros) =>
       registros.map(Producto.fromJson).toList(growable: false);
+
+  Future<DateTime?> _fechaCache() async {
+    try {
+      return await _cache.updatedAt(_cacheKey);
+    } catch (_) {
+      return null;
+    }
+  }
 }

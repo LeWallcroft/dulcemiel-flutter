@@ -12,6 +12,9 @@ class CatalogoViewModel extends ChangeNotifier {
   UiState<List<Producto>> state = UiState.initial();
   bool desdeCache = false;
 
+  /// Fecha de la copia local que se está mostrando (PB09).
+  DateTime? fechaDatosGuardados;
+
   List<Producto> get productos => state.data ?? const [];
   bool get cargando => state.isLoading;
   bool get cargado => state.isSuccess || state.isEmpty;
@@ -24,6 +27,7 @@ class CatalogoViewModel extends ChangeNotifier {
     try {
       final resultado = await _repository.cargarProductos();
       desdeCache = resultado.desdeCache;
+      fechaDatosGuardados = resultado.desdeCache ? resultado.guardadoEn : null;
       state = resultado.productos.isEmpty
           ? UiState.empty(resultado.productos)
           : UiState.success(resultado.productos);

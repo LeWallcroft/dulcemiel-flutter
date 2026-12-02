@@ -4,6 +4,9 @@ import 'package:sqflite/sqflite.dart';
 abstract interface class JsonCacheStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
+
+  /// Momento en que se guardó la copia (columna updated_at). Null si no existe.
+  Future<DateTime?> updatedAt(String key);
 }
 
 /// Caché local SQLite para respuestas públicas que se pueden mostrar offline.
@@ -55,5 +58,19 @@ class LocalCacheDatabase implements JsonCacheStore {
       'json_value': value,
       'updated_at': DateTime.now().millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<DateTime?> updatedAt(String key) async {
+    final rows = await (await _database).query(
+      'cache_json',
+      columns: const ['updated_at'],
+      where: 'cache_key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final millis = rows.first['updated_at'];
+    return millis is int ? DateTime.fromMillisecondsSinceEpoch(millis) : null;
   }
 }

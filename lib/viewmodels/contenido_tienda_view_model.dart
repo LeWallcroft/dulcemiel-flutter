@@ -10,6 +10,9 @@ class ContenidoTiendaViewModel extends ChangeNotifier {
   final ContenidoTiendaRepository _repository;
   UiState<ContenidoTienda> state = UiState.initial();
   bool desdeCache = false;
+
+  /// Fecha de la copia local que se está mostrando (PB09).
+  DateTime? fechaDatosGuardados;
   ContenidoTienda? get contenido => state.data;
   String? get error => state.hasError ? state.message : null;
   bool get cargando => state.isLoading;
@@ -21,6 +24,7 @@ class ContenidoTiendaViewModel extends ChangeNotifier {
     try {
       final resultado = await _repository.cargar();
       desdeCache = resultado.desdeCache;
+      fechaDatosGuardados = resultado.desdeCache ? resultado.guardadoEn : null;
       state = UiState.success(resultado.contenido);
     } catch (e) {
       state = UiState.error(

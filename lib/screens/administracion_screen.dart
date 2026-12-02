@@ -1138,6 +1138,7 @@ class _AdministracionScreenState extends State<AdministracionScreen>
                       labelArriba: true,
                     ),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: metaOds,
                       decoration: const InputDecoration(
                         labelText: 'Meta relacionada',
@@ -1146,12 +1147,16 @@ class _AdministracionScreenState extends State<AdministracionScreen>
                       items: const [
                         DropdownMenuItem(
                           value: '12.5',
-                          child: Text('12.5 · Reutilizar y reducir residuos'),
+                          child: Text(
+                            '12.5 · Reutilizar y reducir residuos',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         DropdownMenuItem(
                           value: '12.8',
                           child: Text(
                             '12.8 · Información para consumo sostenible',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -1168,6 +1173,7 @@ class _AdministracionScreenState extends State<AdministracionScreen>
                     ),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: estado,
                       decoration: const InputDecoration(
                         hintText: 'Selecciona un estado',

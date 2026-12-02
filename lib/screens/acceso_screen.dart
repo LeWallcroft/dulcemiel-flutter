@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../repositories/autenticacion_repository.dart';
 import '../network/api_service.dart';
+import '../repositories/avisos_repository.dart';
 import '../viewmodels/carrito_view_model.dart';
 import '../viewmodels/acceso_view_model.dart';
 import 'administracion_screen.dart';
 import 'perfil_screen.dart';
+import 'preferencias_avisos_screen.dart';
+import 'registro_tecnico_screen.dart';
 import 'widgets/ui_components.dart';
 
 class AccesoScreen extends StatefulWidget {
@@ -14,11 +17,13 @@ class AccesoScreen extends StatefulWidget {
     required this.repository,
     required this.apiService,
     this.carritoViewModel,
+    this.avisosRepository,
   });
 
   final AutenticacionRepository repository;
   final ApiService apiService;
   final CarritoViewModel? carritoViewModel;
+  final AvisosRepository? avisosRepository;
 
   @override
   State<AccesoScreen> createState() => _AccesoScreenState();
@@ -90,6 +95,34 @@ class _AccesoScreenState extends State<AccesoScreen> {
                         ),
                   icon: const Icon(Icons.admin_panel_settings_outlined),
                   label: const Text('Abrir panel de administración'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const RegistroTecnicoScreen(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: const Text('Registro técnico'),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (widget.avisosRepository case final avisos?) ...[
+                OutlinedButton.icon(
+                  onPressed: _viewModel.ocupado
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PreferenciasAvisosScreen(
+                              usuarioId: sesion.id,
+                              repositorio: avisos.preferencias,
+                              notificador: avisos.notificador,
+                            ),
+                          ),
+                        ),
+                  icon: const Icon(Icons.notifications_outlined),
+                  label: const Text('Preferencias de avisos'),
                 ),
                 const SizedBox(height: 8),
               ],

@@ -2,13 +2,42 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+/// Datos técnicos de una solicitud HTTP para el registro técnico (PB12).
+/// [codigo] es null cuando no hubo respuesta (sin red, tiempo agotado).
+typedef ObservadorSolicitud =
+    void Function(String metodo, String ruta, int? codigo, Duration duracion);
+
 class ApiService {
-  ApiService({http.Client? client, required this.baseUrl, this.tokenProvider})
-    : _client = client ?? http.Client();
+  ApiService({
+    http.Client? client,
+    required this.baseUrl,
+    this.tokenProvider,
+    this.observador,
+  }) : _client = client ?? http.Client();
 
   final http.Client _client;
   final String baseUrl;
   final Future<String?> Function()? tokenProvider;
+
+  /// Recibe método, ruta, código y duración de cada solicitud (sin cuerpo ni token).
+  final ObservadorSolicitud? observador;
+
+  /// Ejecuta la solicitud midiendo su duración e informando al observador.
+  Future<http.Response> _medir(
+    String metodo,
+    String ruta,
+    Future<http.Response> Function() solicitud,
+  ) async {
+    final cronometro = Stopwatch()..start();
+    try {
+      final response = await solicitud();
+      observador?.call(metodo, ruta, response.statusCode, cronometro.elapsed);
+      return response;
+    } catch (_) {
+      observador?.call(metodo, ruta, null, cronometro.elapsed);
+      rethrow;
+    }
+  }
 
   Future<Map<String, dynamic>> consultarCarrito() =>
       _authenticated('GET', 'carrito');
@@ -103,10 +132,12 @@ class ApiService {
         await http.MultipartFile.fromPath(fileField, imagePath),
       );
     }
-    final streamed = await _client
-        .send(request)
-        .timeout(const Duration(seconds: 30));
-    final response = await http.Response.fromStream(streamed);
+    final response = await _medir(method, path, () async {
+      final streamed = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 30));
+      return http.Response.fromStream(streamed);
+    });
     return _decodeAuthenticated(response);
   }
 
@@ -234,13 +265,17 @@ class ApiService {
       'Authorization': 'Bearer $token',
     };
     final uri = Uri.parse('$baseUrl$path');
-    final response = await switch (method) {
-      'GET' => _client.get(uri, headers: headers),
-      'POST' => _client.post(uri, headers: headers, body: jsonEncode(body)),
-      'PUT' => _client.put(uri, headers: headers, body: jsonEncode(body)),
-      'DELETE' => _client.delete(uri, headers: headers),
-      _ => throw StateError('Método HTTP no soportado'),
-    }.timeout(const Duration(seconds: 20));
+    final response = await _medir(
+      method,
+      path,
+      () => switch (method) {
+        'GET' => _client.get(uri, headers: headers),
+        'POST' => _client.post(uri, headers: headers, body: jsonEncode(body)),
+        'PUT' => _client.put(uri, headers: headers, body: jsonEncode(body)),
+        'DELETE' => _client.delete(uri, headers: headers),
+        _ => throw StateError('Método HTTP no soportado'),
+      }.timeout(const Duration(seconds: 20)),
+    );
     return _decodeAuthenticated(response);
   }
 
@@ -305,13 +340,17 @@ class ApiService {
     required String idToken,
     String? nombre,
   }) async {
-    final response = await _client
-        .post(
-          Uri.parse('${baseUrl}auth/firebase/exchange'),
-          headers: const {'Content-Type': 'application/json'},
-          body: jsonEncode({'idToken': idToken, 'nombre': nombre}),
-        )
-        .timeout(const Duration(seconds: 20));
+    final response = await _medir(
+      'POST',
+      'auth/firebase/exchange',
+      () => _client
+          .post(
+            Uri.parse('${baseUrl}auth/firebase/exchange'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'idToken': idToken, 'nombre': nombre}),
+          )
+          .timeout(const Duration(seconds: 20)),
+    );
     dynamic body;
     try {
       body = jsonDecode(response.body);
@@ -335,9 +374,13 @@ class ApiService {
   }
 
   Future<http.Response> _get(String path) async {
-    final response = await _client
-        .get(Uri.parse('$baseUrl$path'))
-        .timeout(const Duration(seconds: 10));
+    final response = await _medir(
+      'GET',
+      path,
+      () => _client
+          .get(Uri.parse('$baseUrl$path'))
+          .timeout(const Duration(seconds: 10)),
+    );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String? message;
       try {
