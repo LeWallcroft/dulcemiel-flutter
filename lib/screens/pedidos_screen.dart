@@ -18,10 +18,12 @@ class PedidosScreen extends StatefulWidget {
     required this.apiService,
     required this.sesionRepository,
     required this.autenticacionRepository,
+    required this.refreshKey,
   });
   final ApiService apiService;
   final SesionRepository sesionRepository;
   final AutenticacionRepository autenticacionRepository;
+  final int refreshKey;
   @override
   State<PedidosScreen> createState() => _PedidosScreenState();
 }
@@ -34,8 +36,18 @@ class _PedidosScreenState extends State<PedidosScreen> {
   @override
   void initState() {
     super.initState();
-    vm = PedidosViewModel(PedidosRepository(widget.apiService));
+    vm = PedidosViewModel(
+      PedidosRepository(widget.apiService, sesiones: widget.sesionRepository),
+    );
     _iniciar();
+  }
+
+  @override
+  void didUpdateWidget(covariant PedidosScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshKey != oldWidget.refreshKey && autenticado) {
+      vm.cargar();
+    }
   }
 
   Future<void> _iniciar() async {
@@ -101,10 +113,12 @@ class _PedidosScreenState extends State<PedidosScreen> {
                 return _EstadoPedidos(mensaje: vm.error!, accion: vm.cargar);
               }
               if (vm.pedidos.isEmpty) {
-                return const FeedbackPanel(
+                return FeedbackPanel(
                   icon: Icons.receipt_long_outlined,
                   title: 'Aún no tienes pedidos',
-                  message: 'Cuando completes una compra, podrás consultar aquí su estado y detalle.',
+                  message: vm.desdeCopia
+                      ? 'La última copia guardada está vacía.'
+                      : 'Cuando completes una compra, podrás consultar aquí su estado y detalle.',
                 );
               }
               return RefreshIndicator(
@@ -115,9 +129,11 @@ class _PedidosScreenState extends State<PedidosScreen> {
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     if (index == 0) {
-                      return const PageIntro(
+                      return PageIntro(
                         title: 'Historial de compras',
-                        subtitle: 'Consulta estados y detalles de tus pedidos.',
+                        subtitle: vm.desdeCopia
+                            ? 'Mostrando el último historial guardado.'
+                            : 'Consulta estados y detalles de tus pedidos.',
                         icon: Icons.receipt_long_outlined,
                       );
                     }
@@ -263,6 +279,11 @@ class _DetallePedidoScreenState extends State<_DetallePedidoScreen> {
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (widget.vm.detalleDesdeCopia)
+              const ListTile(
+                leading: Icon(Icons.cloud_off),
+                title: Text('Mostrando el último detalle guardado.'),
+              ),
             Text(
               pedido.numero.isEmpty ? 'Pedido #${pedido.id}' : pedido.numero,
               style: Theme.of(context).textTheme.headlineSmall
@@ -360,7 +381,8 @@ class _DetallePedidoScreenState extends State<_DetallePedidoScreen> {
                         ),
                         FilledButton(
                           onPressed:
-                              boleta == null ||
+                              widget.vm.detalleDesdeCopia ||
+                                  boleta == null ||
                                   agencia.text.trim().isEmpty ||
                                   guia.text.trim().isEmpty ||
                                   (double.tryParse(

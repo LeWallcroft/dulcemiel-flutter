@@ -26,7 +26,9 @@ class SugerenciasRepository {
       throw const FormatException('Selecciona una categoría válida.');
     }
 
-    final uid = await _autenticacion.obtenerUidAnonimo();
+    final uid = await _autenticacion.obtenerUidAnonimo().timeout(
+      const Duration(seconds: 8),
+    );
     await _firestore.crearSugerencia(
       mensaje: texto,
       categoria: categoria,

@@ -62,7 +62,8 @@ class PreferenciasFirestore implements SincronizadorPreferencias {
   Future<PreferenciasAvisos?> leer() async {
     final ref = _documento();
     if (ref == null) return null;
-    final datos = (await ref.get()).data()?['preferenciasAvisos'];
+    final datos = (await ref.get(const GetOptions(source: Source.server)))
+        .data()?['preferenciasAvisos'];
     if (datos is! Map<String, dynamic>) return null;
     final mapa = Map<String, dynamic>.from(datos);
     // Firestore devuelve la fecha como Timestamp; se convierte a texto ISO.
@@ -76,7 +77,9 @@ class PreferenciasFirestore implements SincronizadorPreferencias {
   @override
   Future<void> guardar(PreferenciasAvisos preferencias) async {
     final ref = _documento();
-    if (ref == null) return;
+    if (ref == null) {
+      throw StateError('Inicia sesión para sincronizar las preferencias.');
+    }
     await ref.set({
       'preferenciasAvisos': {
         'avisosPedidos': preferencias.avisosPedidos,
@@ -113,24 +116,38 @@ class PreferenciasAvisosRepository {
   String _clave(int usuarioId) => 'preferencias_avisos_$usuarioId';
 
   Future<PreferenciasAvisos> cargar(int usuarioId) async {
+    final local = await _leerLocal(usuarioId);
     try {
-      final remotas = await _nube?.leer();
+      final remotas = await _nube?.leer().timeout(const Duration(seconds: 5));
       if (remotas != null) {
-        await _almacen.escribir(_clave(usuarioId), jsonEncode(remotas.toJson()));
+        final localActual = await _leerLocal(usuarioId);
+        final fechaLocal = localActual?.actualizadoEn;
+        final fechaRemota = remotas.actualizadoEn;
+        if (fechaLocal != null &&
+            (fechaRemota == null || fechaLocal.isAfter(fechaRemota))) {
+          return localActual!;
+        }
+        await _almacen.escribir(
+          _clave(usuarioId),
+          jsonEncode(remotas.toJson()),
+        );
         return remotas;
       }
     } catch (e) {
-      // Sin red o sin Firebase se usa la copia local.
       await _registrarFalloNube('leer', e);
     }
+    return await _leerLocal(usuarioId) ?? local ?? const PreferenciasAvisos();
+  }
+
+  Future<PreferenciasAvisos?> _leerLocal(int usuarioId) async {
     final local = await _almacen.leer(_clave(usuarioId));
-    if (local == null) return const PreferenciasAvisos();
+    if (local == null) return null;
     try {
       return PreferenciasAvisos.fromJson(
         jsonDecode(local) as Map<String, dynamic>,
       );
     } catch (_) {
-      return const PreferenciasAvisos();
+      return null;
     }
   }
 
@@ -142,7 +159,7 @@ class PreferenciasAvisosRepository {
     );
     if (_nube == null) return false;
     try {
-      await _nube.guardar(preferencias);
+      await _nube.guardar(preferencias).timeout(const Duration(seconds: 5));
       return true;
     } catch (e) {
       await _registrarFalloNube('guardar', e);

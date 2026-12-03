@@ -6,6 +6,7 @@ import '../models/coordenada.dart';
 import '../network/api_service.dart';
 import '../repositories/autenticacion_repository.dart';
 import '../repositories/carrito_repository.dart';
+import '../repositories/contenido_tienda_repository.dart';
 import '../repositories/sesion_repository.dart';
 import '../viewmodels/carrito_view_model.dart';
 import 'acceso_screen.dart';
@@ -40,7 +41,12 @@ class _CarritoScreenState extends State<CarritoScreen> {
     _creaViewModel = widget.carritoViewModel == null;
     vm =
         widget.carritoViewModel ??
-        CarritoViewModel(CarritoRepository(widget.apiService));
+        CarritoViewModel(
+          CarritoRepository(
+            widget.apiService,
+            sesiones: widget.sesionRepository,
+          ),
+        );
     _iniciar();
   }
 
@@ -123,11 +129,12 @@ class _CarritoScreenState extends State<CarritoScreen> {
                 );
               }
               if (vm.lineas.isEmpty) {
-                return const FeedbackPanel(
+                return FeedbackPanel(
                   icon: Icons.shopping_bag_outlined,
                   title: 'Tu carrito está vacío',
-                  message:
-                      'Explora el catálogo y agrega tus productos favoritos.',
+                  message: vm.desdeCopia
+                      ? 'La última copia guardada está vacía.'
+                      : 'Explora el catálogo y agrega tus productos favoritos.',
                 );
               }
               return Column(
@@ -140,6 +147,17 @@ class _CarritoScreenState extends State<CarritoScreen> {
                       icon: Icons.shopping_bag_outlined,
                     ),
                   ),
+                  if (vm.desdeCopia)
+                    ListTile(
+                      leading: const Icon(Icons.cloud_off),
+                      title: const Text(
+                        'Mostrando el último carrito guardado.',
+                      ),
+                      trailing: TextButton(
+                        onPressed: vm.cargar,
+                        child: const Text('Actualizar'),
+                      ),
+                    ),
                   if (vm.error != null)
                     MaterialBanner(
                       content: Text(vm.error!),
@@ -157,7 +175,7 @@ class _CarritoScreenState extends State<CarritoScreen> {
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (context, index) => _LineaTile(
                         linea: vm.lineas[index],
-                        enabled: !vm.ocupado,
+                        enabled: !vm.ocupado && !vm.desdeCopia,
                         onChange: (n) =>
                             vm.cambiarCantidad(vm.lineas[index], n),
                         onDelete: () => vm.eliminar(vm.lineas[index]),
@@ -194,7 +212,7 @@ class _CarritoScreenState extends State<CarritoScreen> {
                             ),
                             const SizedBox(height: 12),
                             FilledButton(
-                              onPressed: vm.ocupado
+                              onPressed: vm.ocupado || vm.desdeCopia
                                   ? null
                                   : () => _checkout(context),
                               child: const Text(
@@ -202,7 +220,9 @@ class _CarritoScreenState extends State<CarritoScreen> {
                               ),
                             ),
                             TextButton(
-                              onPressed: vm.ocupado ? null : vm.vaciar,
+                              onPressed: vm.ocupado || vm.desdeCopia
+                                  ? null
+                                  : vm.vaciar,
                               child: const Text('Vaciar carrito'),
                             ),
                           ],
@@ -356,13 +376,14 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
     if (!widget.necesitaEnvasePropio) return;
     setState(() => cargandoDestino = true);
     try {
-      final response = await widget.apiService.consultarSitioPublico();
-      final config = response['configuracion'];
-      if (config is Map<String, dynamic> && mounted) {
+      final resultado = await ContenidoTiendaRepository(widget.apiService)
+          .cargar();
+      final contenido = resultado.contenido;
+      if (mounted) {
         setState(() {
-          destinoEnvases = config['direccion_envases']?.toString();
-          receptorEnvases = config['receptor_envases']?.toString();
-          telefonoEnvases = config['telefono_envases']?.toString();
+          destinoEnvases = contenido.direccionEnvases;
+          receptorEnvases = contenido.receptorEnvases;
+          telefonoEnvases = contenido.telefonoEnvases;
         });
       }
     } catch (_) {

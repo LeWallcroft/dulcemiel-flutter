@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -22,13 +23,30 @@ Future<void> main() async {
   final registro = RegistroTecnico.instancia;
   _capturarErroresNoControlados(registro);
 
+  const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  final baseUrl = apiBaseUrl.isNotEmpty
+      ? apiBaseUrl
+      : kDebugMode
+      ? 'http://10.0.2.2:5000/api/'
+      : '';
+  final apiUri = Uri.tryParse(baseUrl);
+  if (apiUri == null ||
+      !apiUri.hasAuthority ||
+      (kReleaseMode && apiUri.scheme != 'https')) {
+    runApp(const _ApiConfigurationErrorApp());
+    return;
+  }
+
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  const baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:5000/api/',
-  );
   const secureStorage = FlutterSecureStorage();
-  final sesiones = SesionRepository(secureStorage);
+  final firebaseAuth = FirebaseAuthManager();
+  final sesiones = SesionRepository(
+    secureStorage,
+    uidActivo: () {
+      final usuario = firebaseAuth.usuario;
+      return usuario == null || usuario.isAnonymous ? null : usuario.uid;
+    },
+  );
   final apiService = ApiService(
     baseUrl: baseUrl,
     tokenProvider: () async => (await sesiones.leer())?.tokenApi,
@@ -36,7 +54,7 @@ Future<void> main() async {
         _registrarSolicitud(registro, metodo, ruta, codigo, duracion),
   );
   final autenticacion = AutenticacionRepository(
-    autenticacion: FirebaseAuthManager(),
+    autenticacion: firebaseAuth,
     perfiles: PerfilFirestoreRepository(),
     api: apiService,
     sesiones: sesiones,
@@ -69,6 +87,29 @@ Future<void> main() async {
       autenticacionRepository: autenticacion,
       sesionRepository: sesiones,
       avisosRepository: avisos,
+    ),
+  );
+}
+
+class _ApiConfigurationErrorApp extends StatelessWidget {
+  const _ApiConfigurationErrorApp();
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    home: Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              'Esta versión necesita una dirección HTTPS válida para el servidor. '
+              'Configura API_BASE_URL y vuelve a generar la aplicación.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

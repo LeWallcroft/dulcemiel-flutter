@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../firebase/firebase_auth_manager.dart';
 import '../firebase/firestore_repository.dart';
@@ -16,17 +19,82 @@ class BuzonSugerenciasScreen extends StatefulWidget {
 class _BuzonSugerenciasScreenState extends State<BuzonSugerenciasScreen> {
   final _mensajeController = TextEditingController();
   late final BuzonSugerenciasViewModel _viewModel;
+  final _almacen = const FlutterSecureStorage();
+  late final String _claveBorrador;
+  bool _cargandoBorrador = true;
+  bool _guardandoBorrador = false;
+  String? _estadoBorrador;
   String _categoria = SugerenciasRepository.categorias.first;
 
   @override
   void initState() {
     super.initState();
+    final autenticacion = FirebaseAuthManager();
+    final usuario = autenticacion.usuario;
+    final cuenta = usuario == null || usuario.isAnonymous
+        ? 'invitado'
+        : usuario.uid;
+    _claveBorrador = 'dulce_miel_borrador_sugerencia_$cuenta';
     _viewModel = BuzonSugerenciasViewModel(
       SugerenciasRepository(
-        autenticacion: FirebaseAuthManager(),
+        autenticacion: autenticacion,
         firestore: FirestoreRepository(),
       ),
     );
+    _recuperarBorrador();
+  }
+
+  bool get _ocupado =>
+      _cargandoBorrador || _guardandoBorrador || _viewModel.enviando;
+
+  Future<void> _recuperarBorrador() async {
+    try {
+      final contenido = await _almacen.read(key: _claveBorrador);
+      if (contenido == null || !mounted) return;
+      final datos = jsonDecode(contenido) as Map<String, dynamic>;
+      final categoria = datos['categoria'];
+      if (categoria is String &&
+          SugerenciasRepository.categorias.contains(categoria)) {
+        _categoria = categoria;
+      }
+      _mensajeController.text = datos['mensaje'] as String? ?? '';
+    } catch (_) {
+      _estadoBorrador = 'No se pudo recuperar el borrador.';
+    } finally {
+      if (mounted) setState(() => _cargandoBorrador = false);
+    }
+  }
+
+  Future<void> _guardar({required bool enviar}) async {
+    setState(() {
+      _guardandoBorrador = true;
+      _estadoBorrador = null;
+    });
+    final mensaje = _mensajeController.text;
+    final categoria = _categoria;
+    try {
+      await _almacen.write(
+        key: _claveBorrador,
+        value: jsonEncode({'mensaje': mensaje, 'categoria': categoria}),
+      );
+      if (!mounted) return;
+      if (!enviar) {
+        _estadoBorrador = 'Borrador guardado en este dispositivo.';
+        return;
+      }
+      await _viewModel.enviar(mensaje: mensaje, categoria: categoria);
+      if (!mounted) return;
+      if (_viewModel.confirmacion != null) {
+        await _almacen.delete(key: _claveBorrador);
+        if (mounted) _mensajeController.clear();
+      } else {
+        _estadoBorrador = 'El borrador sigue guardado en este dispositivo.';
+      }
+    } catch (_) {
+      _estadoBorrador = 'No se pudo actualizar el borrador en el dispositivo.';
+    } finally {
+      if (mounted) setState(() => _guardandoBorrador = false);
+    }
   }
 
   @override
@@ -57,6 +125,7 @@ class _BuzonSugerenciasScreenState extends State<BuzonSugerenciasScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     DropdownButtonFormField<String>(
+                      key: ValueKey(_cargandoBorrador),
                       initialValue: _categoria,
                       decoration: const InputDecoration(
                         labelText: 'Categoría',
@@ -70,7 +139,7 @@ class _BuzonSugerenciasScreenState extends State<BuzonSugerenciasScreen> {
                             ),
                           )
                           .toList(),
-                      onChanged: _viewModel.enviando
+                      onChanged: _ocupado
                           ? null
                           : (value) {
                               if (value != null) {
@@ -84,7 +153,7 @@ class _BuzonSugerenciasScreenState extends State<BuzonSugerenciasScreen> {
                       minLines: 5,
                       maxLines: 8,
                       maxLength: 1000,
-                      enabled: !_viewModel.enviando,
+                      enabled: !_ocupado,
                       decoration: const InputDecoration(
                         labelText: 'Tu sugerencia',
                         hintText: 'Escribe entre 10 y 1000 caracteres',
@@ -111,13 +180,13 @@ class _BuzonSugerenciasScreenState extends State<BuzonSugerenciasScreen> {
               ),
             ],
             const SizedBox(height: 16),
+            if (_estadoBorrador case final estado?) Text(estado),
+            OutlinedButton(
+              onPressed: _ocupado ? null : () => _guardar(enviar: false),
+              child: const Text('Guardar borrador'),
+            ),
             FilledButton.icon(
-              onPressed: _viewModel.enviando
-                  ? null
-                  : () => _viewModel.enviar(
-                      mensaje: _mensajeController.text,
-                      categoria: _categoria,
-                    ),
+              onPressed: _ocupado ? null : () => _guardar(enviar: true),
               icon: _viewModel.enviando
                   ? const SizedBox.square(
                       dimension: 18,

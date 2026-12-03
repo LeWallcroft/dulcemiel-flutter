@@ -23,7 +23,7 @@ class PerfilFirestoreRepository {
     }
 
     final ref = _firestore.collection('usuarios').doc(user.uid);
-    final existing = await ref.get();
+    final existing = await ref.get(const GetOptions(source: Source.server));
     if (existing.exists) {
       await ref.update({
         'nombre': nombre,

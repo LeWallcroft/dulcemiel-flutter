@@ -1,11 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
 /// Datos técnicos de una solicitud HTTP para el registro técnico (PB12).
 /// [codigo] es null cuando no hubo respuesta (sin red, tiempo agotado).
-typedef ObservadorSolicitud =
-    void Function(String metodo, String ruta, int? codigo, Duration duracion);
+typedef ObservadorSolicitud = void Function(
+  String metodo,
+  String ruta,
+  int? codigo,
+  Duration duracion,
+);
 
 class ApiService {
   ApiService({
@@ -290,6 +295,7 @@ class ApiService {
       final message = decoded is Map ? decoded['message']?.toString() : null;
       throw ApiException(
         message ?? 'El servidor respondió ${response.statusCode}.',
+        statusCode: response.statusCode,
       );
     }
     if (decoded is! Map<String, dynamic>) {
@@ -351,6 +357,12 @@ class ApiService {
           )
           .timeout(const Duration(seconds: 20)),
     );
+    if (response.statusCode >= 500) {
+      throw ApiException(
+        'El servicio de autenticación no está disponible.',
+        statusCode: response.statusCode,
+      );
+    }
     dynamic body;
     try {
       body = jsonDecode(response.body);
@@ -391,6 +403,7 @@ class ApiService {
       }
       throw ApiException(
         message ?? 'El servidor respondió ${response.statusCode}.',
+        statusCode: response.statusCode,
       );
     }
     return response;
@@ -398,10 +411,17 @@ class ApiService {
 }
 
 class ApiException implements Exception {
-  const ApiException(this.message);
+  const ApiException(this.message, {this.statusCode});
+
+  final int? statusCode;
 
   final String message;
 
   @override
   String toString() => message;
 }
+
+bool apiNoDisponible(Object error) =>
+    error is TimeoutException ||
+    error is http.ClientException ||
+    (error is ApiException && (error.statusCode ?? 0) >= 500);

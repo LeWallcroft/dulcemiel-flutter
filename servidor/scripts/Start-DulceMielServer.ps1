@@ -24,11 +24,16 @@ if (-not (Test-Path -LiteralPath (Join-Path $serverRoot '.env'))) {
 $envFile = Join-Path $serverRoot '.env'
 $firebaseCredentialLine = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^\s*FIREBASE_CREDENTIALS_FILE\s*=' } | Select-Object -First 1
 $firebaseCredentialPath = if ($firebaseCredentialLine) { ($firebaseCredentialLine -split '=', 2)[1].Trim().Trim('"').Trim("'") } else { '' }
+$firebaseCredentialPathResolved = if ([string]::IsNullOrWhiteSpace($firebaseCredentialPath) -or [System.IO.Path]::IsPathRooted($firebaseCredentialPath)) {
+    $firebaseCredentialPath
+} else {
+    Join-Path $serverRoot $firebaseCredentialPath
+}
 if ([string]::IsNullOrWhiteSpace($firebaseCredentialPath) -and
     [string]::IsNullOrWhiteSpace($env:GOOGLE_APPLICATION_CREDENTIALS)) {
     Write-Warning 'Firebase Admin no tiene credenciales configuradas; el intercambio de token Firebase fallara hasta configurar FIREBASE_CREDENTIALS_FILE o ADC.'
 } elseif (-not [string]::IsNullOrWhiteSpace($firebaseCredentialPath) -and
-    -not (Test-Path -LiteralPath $firebaseCredentialPath)) {
+    -not (Test-Path -LiteralPath $firebaseCredentialPathResolved)) {
     Write-Warning 'La ruta de FIREBASE_CREDENTIALS_FILE no existe; el intercambio de token Firebase fallara hasta corregirla.'
 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker no esta disponible en PATH.' }

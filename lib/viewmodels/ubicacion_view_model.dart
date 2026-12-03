@@ -28,7 +28,7 @@ class UbicacionViewModel extends ChangeNotifier {
       state = UiState.error(_mensaje(error.issue), previous: state.data);
     } catch (_) {
       state = UiState.error(
-        'No se pudo obtener la ubicación. Puedes marcarla manualmente en el mapa.',
+        'No se pudo obtener la ubicación. Puedes escribir las coordenadas.',
       );
     }
     notifyListeners();

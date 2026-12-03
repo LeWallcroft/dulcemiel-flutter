@@ -13,6 +13,7 @@ class CarritoViewModel extends ChangeNotifier {
   UiState<String> actionState = UiState.initial();
   List<LineaCarrito> get lineas => state.data?.lineas ?? const [];
   double get total => state.data?.total ?? 0;
+  bool desdeCopia = false;
   bool get cargando => state.isLoading;
   bool get ocupado => actionState.isLoading;
   String? get error => actionState.hasError
@@ -25,6 +26,7 @@ class CarritoViewModel extends ChangeNotifier {
       lineas.fold<int>(0, (sum, linea) => sum + linea.cantidad);
 
   void limpiarLocal() {
+    desdeCopia = false;
     state = UiState.empty((lineas: const [], total: 0));
     actionState = UiState.initial();
     notifyListeners();
@@ -35,7 +37,9 @@ class CarritoViewModel extends ChangeNotifier {
     state = UiState.loading(previous: state.data);
     notifyListeners();
     try {
-      final result = await _repository.cargar();
+      final result = await _repository.cargar(
+        indicarCopia: (valor) => desdeCopia = valor,
+      );
       state = result.lineas.isEmpty
           ? UiState.empty(result)
           : UiState.success(result);

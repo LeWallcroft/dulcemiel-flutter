@@ -28,10 +28,8 @@ class ContenidoTienda {
         ? json['configuracion'] as Map<String, dynamic>
         : <String, dynamic>{};
     return ContenidoTienda(
-      nombre: config['nombre_empresa']?.toString() ?? 'Dulce Miel',
-      descripcion:
-          config['descripcion_inicio']?.toString() ??
-          'Explora nuestra selección de miel y productos apícolas.',
+      nombre: config['nombre_empresa']?.toString() ?? '',
+      descripcion: config['descripcion_inicio']?.toString() ?? '',
       mision: config['mision']?.toString() ?? '',
       vision: config['vision']?.toString() ?? '',
       logoUrl: config['logo_url']?.toString(),

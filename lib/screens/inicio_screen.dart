@@ -25,6 +25,7 @@ import 'carrito_screen.dart';
 import 'catalogo_screen.dart';
 import 'ods12_screen.dart';
 import 'pedidos_screen.dart';
+import 'widgets/imagen_publica.dart';
 import 'widgets/ui_components.dart';
 
 class InicioScreen extends StatefulWidget {
@@ -56,6 +57,7 @@ class _InicioScreenState extends State<InicioScreen>
   final _busquedaController = TextEditingController();
   final List<Widget?> _paginas = List<Widget?>.filled(6, null);
   int _indiceSeleccionado = 0;
+  int _pedidosRefreshKey = 0;
   final ScrollController _promocionesController = ScrollController();
   Timer? _temporizadorAvisos;
   bool _revisandoAvisos = false;
@@ -71,7 +73,9 @@ class _InicioScreenState extends State<InicioScreen>
     _contenidoViewModel = ContenidoTiendaViewModel(
       ContenidoTiendaRepository(widget.apiService),
     )..cargar();
-    _carritoViewModel = CarritoViewModel(CarritoRepository(widget.apiService));
+    _carritoViewModel = CarritoViewModel(
+      CarritoRepository(widget.apiService, sesiones: widget.sesionRepository),
+    );
     _cargarCarritoSiHaySesion();
     _paginas[0] = _buildHomePage();
     if (widget.avisosRepository != null) {
@@ -193,7 +197,12 @@ class _InicioScreenState extends State<InicioScreen>
   );
 
   void _seleccionarPagina(int indice) {
-    if (_paginas[indice] == null) _paginas[indice] = _crearPagina(indice);
+    if (indice == 3) {
+      _pedidosRefreshKey++;
+      _paginas[indice] = _crearPagina(indice);
+    } else if (_paginas[indice] == null) {
+      _paginas[indice] = _crearPagina(indice);
+    }
     if (indice == 0) {
       // Actualiza las tarjetas al volver del área de administración u otras pantallas.
       _catalogoViewModel.cargar();
@@ -219,6 +228,7 @@ class _InicioScreenState extends State<InicioScreen>
       apiService: widget.apiService,
       sesionRepository: widget.sesionRepository,
       autenticacionRepository: widget.autenticacionRepository,
+      refreshKey: _pedidosRefreshKey,
     ),
     4 => AccesoScreen(
       repository: widget.autenticacionRepository,
@@ -247,7 +257,7 @@ class _InicioScreenState extends State<InicioScreen>
                     height: 38,
                     color: const Color(0xFFFFE8AE),
                     child: contenido?.logoUrl?.isNotEmpty == true
-                        ? Image.network(
+                        ? ImagenPublica(
                             contenido!.logoUrl!,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => const Icon(
@@ -270,7 +280,9 @@ class _InicioScreenState extends State<InicioScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        contenido?.nombre ?? 'Dulce Miel',
+                        contenido?.nombre.isNotEmpty == true
+                            ? contenido!.nombre
+                            : 'Dulce Miel',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -325,13 +337,14 @@ class _InicioScreenState extends State<InicioScreen>
                 onSearch: _buscar,
               ),
               const SizedBox(height: 16),
-              _BannerTienda(
-                onTap: _abrirCatalogo,
-                title: contenido?.nombre ?? 'Dulce Miel',
-                description:
-                    contenido?.descripcion ??
-                    'Explora nuestra selección de miel y productos apícolas.',
-              ),
+              if (contenido != null &&
+                  (contenido.nombre.isNotEmpty ||
+                      contenido.descripcion.isNotEmpty))
+                _BannerTienda(
+                  onTap: _abrirCatalogo,
+                  title: contenido.nombre,
+                  description: contenido.descripcion,
+                ),
               if (_catalogoViewModel.desdeCache ||
                   _contenidoViewModel.desdeCache) ...[
                 const SizedBox(height: 8),
@@ -727,7 +740,7 @@ class _CarruselTiendaState extends State<_CarruselTienda> {
                   fit: StackFit.expand,
                   children: [
                     if (item.imagenUrl?.isNotEmpty == true)
-                      Image.network(
+                      ImagenPublica(
                         item.imagenUrl!,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) =>
@@ -993,7 +1006,7 @@ class _ProductoDestacado extends StatelessWidget {
                           color: DulceMielColors.miel,
                         ),
                       )
-                    : Image.network(
+                    : ImagenPublica(
                         imageUrl,
                         fit: BoxFit.cover,
                         frameBuilder:

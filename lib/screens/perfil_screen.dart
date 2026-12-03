@@ -64,6 +64,11 @@ class _PerfilScreenState extends State<PerfilScreen> {
               subtitle: 'Información de la cuenta registrada en Dulce Miel.',
               icon: Icons.person_outline,
             ),
+            if (vm.desdeCopia)
+              const ListTile(
+                leading: Icon(Icons.cloud_off),
+                title: Text('Mostrando el último perfil guardado.'),
+              ),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(24),

@@ -5,6 +5,10 @@ class PerfilRepository {
   const PerfilRepository(this._autenticacionRepository);
   final AutenticacionRepository _autenticacionRepository;
 
-  Future<PerfilUsuario> cargar() async =>
-      PerfilUsuario.fromJson(await _autenticacionRepository.consultarPerfil());
+  Future<PerfilUsuario> cargar({void Function(bool)? indicarCopia}) async =>
+      PerfilUsuario.fromJson(
+        await _autenticacionRepository.consultarPerfil(
+          indicarCopia: indicarCopia,
+        ),
+      );
 }

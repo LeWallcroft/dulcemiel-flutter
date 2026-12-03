@@ -10,6 +10,7 @@ class PerfilViewModel extends ChangeNotifier {
   final PerfilRepository _repository;
   UiState<PerfilUsuario> state = UiState.initial();
   PerfilUsuario? get perfil => state.data;
+  bool desdeCopia = false;
   bool get cargando => state.isLoading;
   String? get error => state.hasError ? state.message : null;
 
@@ -18,7 +19,9 @@ class PerfilViewModel extends ChangeNotifier {
     state = UiState.loading(previous: perfil);
     notifyListeners();
     try {
-      state = UiState.success(await _repository.cargar());
+      state = UiState.success(
+        await _repository.cargar(indicarCopia: (valor) => desdeCopia = valor),
+      );
     } catch (e) {
       state = UiState.error(
         e is ApiException ? e.message : 'No se pudo cargar tu perfil.',

@@ -7,6 +7,7 @@ import '../repositories/catalogo_repository.dart';
 import '../util/formato_fecha.dart';
 import '../viewmodels/carrito_view_model.dart';
 import '../viewmodels/catalogo_view_model.dart';
+import 'widgets/imagen_publica.dart';
 import 'widgets/ui_components.dart';
 
 class CatalogoScreen extends StatefulWidget {
@@ -296,7 +297,7 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                           aspectRatio: 1.45,
                           child: imageUrl == null || imageUrl.isEmpty
                               ? const _ImagenProductoVacia()
-                              : Image.network(
+                              : ImagenPublica(
                                   imageUrl,
                                   fit: BoxFit.cover,
                                   errorBuilder: (_, _, _) =>
@@ -649,7 +650,7 @@ class _TarjetaProducto extends StatelessWidget {
                             color: Color(0xFF8A620C),
                           ),
                         )
-                      : Image.network(
+                      : ImagenPublica(
                           producto.imagenUrl!,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => const ColoredBox(

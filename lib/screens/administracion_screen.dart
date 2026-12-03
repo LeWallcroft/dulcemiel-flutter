@@ -1010,24 +1010,18 @@ class _AdministracionScreenState extends State<AdministracionScreen>
       text: producto?['informacion_ods12']?.toString(),
     );
     final descripcionConvencional = TextEditingController(
-      text:
-          envaseConvencional?['descripcion']?.toString() ??
-          'Presentación convencional del producto.',
+      text: envaseConvencional?['descripcion']?.toString(),
     );
     final descripcionVidrio = TextEditingController(
-      text:
-          envaseVidrio?['descripcion']?.toString() ??
-          'Frasco de vidrio suministrado por Dulce Miel.',
+      text: envaseVidrio?['descripcion']?.toString(),
     );
     final descripcionPropio = TextEditingController(
-      text:
-          envasePropio?['descripcion']?.toString() ??
-          'Envía tu frasco de vidrio limpio para recargarlo.',
+      text: envasePropio?['descripcion']?.toString(),
     );
     final costoVidrio = TextEditingController(
       text: envaseVidrio?['costo_extra']?.toString() ?? '0',
     );
-    var metaOds = producto?['meta_ods12']?.toString() ?? '12.5';
+    var metaOds = producto?['meta_ods12']?.toString();
     var vidrioActivo = envaseVidrio?['activo'] == true;
     var frascoPropioActivo = envasePropio?['activo'] == true;
     var estado = producto?['estado']?.toString() ?? 'disponible';
@@ -1160,8 +1154,11 @@ class _AdministracionScreenState extends State<AdministracionScreen>
                           ),
                         ),
                       ],
-                      onChanged: (value) =>
-                          setDialog(() => metaOds = value ?? metaOds),
+                      validator: (value) =>
+                          infoOds.text.trim().isNotEmpty && value == null
+                          ? 'Selecciona una meta para la información ODS.'
+                          : null,
+                      onChanged: (value) => setDialog(() => metaOds = value),
                     ),
                     const SizedBox(height: 8),
                     Align(
@@ -1228,7 +1225,7 @@ class _AdministracionScreenState extends State<AdministracionScreen>
                   'frasco_cliente_activo': frascoPropioActivo.toString(),
                   'descripcion_envase_propio': descripcionPropio.text.trim(),
                   'informacion_ods12': infoOds.text.trim(),
-                  'meta_ods12': infoOds.text.trim().isEmpty ? '' : metaOds,
+                  'meta_ods12': infoOds.text.trim().isEmpty ? '' : (metaOds ?? ''),
                 };
                 rutaImagenGuardada = imagen?.path;
                 Navigator.pop(dialogContext);
@@ -1259,84 +1256,10 @@ class _AdministracionScreenState extends State<AdministracionScreen>
   }
 
   Future<void> _editarPromocion({Map<String, dynamic>? promo}) async {
-    final titulo = TextEditingController(text: promo?['titulo']?.toString());
-    final desc = TextEditingController(text: promo?['descripcion']?.toString());
-    final descuento = TextEditingController(
-      text: promo?['descuento_porcentaje']?.toString(),
-    );
-    final inicio = TextEditingController(
-      text: _fechaInput(promo?['fecha_inicio']),
-    );
-    final fin = TextEditingController(text: _fechaInput(promo?['fecha_fin']));
-    var activo = promo?['activo'] == true;
-    final key = GlobalKey<FormState>();
     final camposGuardados = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          scrollable: true,
-          title: Text(promo == null ? 'Nueva promoción' : 'Editar promoción'),
-          content: SizedBox(
-            width: 420,
-            child: Form(
-              key: key,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _campo(titulo, 'Título', requerido: true),
-                    _campo(desc, 'Descripción', maxLines: 2),
-                    _campo(
-                      descuento,
-                      'Descuento (%)',
-                      requerido: true,
-                      teclado: TextInputType.number,
-                    ),
-                    _campo(
-                      inicio,
-                      'Fecha inicio (AAAA-MM-DD)',
-                      requerido: true,
-                    ),
-                    _campo(fin, 'Fecha fin (opcional)', hint: 'AAAA-MM-DD'),
-                    SwitchListTile(
-                      value: activo,
-                      onChanged: (v) => setDialog(() => activo = v),
-                      title: const Text('Promoción activa'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (!key.currentState!.validate()) return;
-                Navigator.pop(dialogContext, {
-                  'titulo': titulo.text.trim(),
-                  'descripcion': desc.text.trim(),
-                  'descuento_porcentaje':
-                      double.tryParse(descuento.text.replaceAll(',', '.')) ?? 0,
-                  'fecha_inicio': inicio.text.trim(),
-                  'fecha_fin': fin.text.trim().isEmpty ? null : fin.text.trim(),
-                  'activo': activo,
-                });
-              },
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _DialogoPromocion(promo: promo),
     );
-    titulo.dispose();
-    desc.dispose();
-    descuento.dispose();
-    inicio.dispose();
-    fin.dispose();
     if (camposGuardados != null && mounted) {
       await vm.guardarPromocion(
         id: (promo?['id'] as num?)?.toInt(),
@@ -1604,8 +1527,133 @@ class _AdministracionScreenState extends State<AdministracionScreen>
         ? number.toStringAsFixed(0)
         : number.toString();
   }
+}
 
-  String _fechaInput(dynamic value) => value == null
+class _DialogoPromocion extends StatefulWidget {
+  const _DialogoPromocion({this.promo});
+
+  final Map<String, dynamic>? promo;
+
+  @override
+  State<_DialogoPromocion> createState() => _DialogoPromocionState();
+}
+
+class _DialogoPromocionState extends State<_DialogoPromocion> {
+  late final TextEditingController titulo;
+  late final TextEditingController descripcion;
+  late final TextEditingController descuento;
+  late final TextEditingController inicio;
+  late final TextEditingController fin;
+  final formKey = GlobalKey<FormState>();
+  late bool activo;
+
+  @override
+  void initState() {
+    super.initState();
+    final promo = widget.promo;
+    titulo = TextEditingController(text: promo?['titulo']?.toString());
+    descripcion = TextEditingController(
+      text: promo?['descripcion']?.toString(),
+    );
+    descuento = TextEditingController(
+      text: promo?['descuento_porcentaje']?.toString(),
+    );
+    inicio = TextEditingController(text: _fechaInput(promo?['fecha_inicio']));
+    fin = TextEditingController(text: _fechaInput(promo?['fecha_fin']));
+    activo = promo?['activo'] == true;
+  }
+
+  @override
+  void dispose() {
+    titulo.dispose();
+    descripcion.dispose();
+    descuento.dispose();
+    inicio.dispose();
+    fin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: Text(widget.promo == null ? 'Nueva promoción' : 'Editar promoción'),
+    content: SizedBox(
+      width: 420,
+      child: Form(
+        key: formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _campo(titulo, 'Título', requerido: true),
+              _campo(descripcion, 'Descripción', maxLines: 2),
+              _campo(
+                descuento,
+                'Descuento (%)',
+                requerido: true,
+                teclado: TextInputType.number,
+              ),
+              _campo(inicio, 'Fecha inicio (AAAA-MM-DD)', requerido: true),
+              _campo(fin, 'Fecha fin (opcional)', hint: 'AAAA-MM-DD'),
+              SwitchListTile(
+                value: activo,
+                onChanged: (value) => setState(() => activo = value),
+                title: const Text('Promoción activa'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(onPressed: _guardar, child: const Text('Guardar')),
+    ],
+  );
+
+  void _guardar() {
+    if (!(formKey.currentState?.validate() ?? false)) return;
+    Navigator.pop(context, <String, dynamic>{
+      'titulo': titulo.text.trim(),
+      'descripcion': descripcion.text.trim(),
+      'descuento_porcentaje':
+          double.tryParse(descuento.text.replaceAll(',', '.')) ?? 0,
+      'fecha_inicio': inicio.text.trim(),
+      'fecha_fin': fin.text.trim().isEmpty ? null : fin.text.trim(),
+      'activo': activo,
+    });
+  }
+
+  Widget _campo(
+    TextEditingController controller,
+    String label, {
+    bool requerido = false,
+    int maxLines = 1,
+    TextInputType? teclado,
+    String? hint,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: TextFormField(
+      controller: controller,
+      maxLines: maxLines,
+      keyboardType: teclado,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        alignLabelWithHint: maxLines > 1,
+        errorMaxLines: 2,
+      ),
+      validator: requerido
+          ? (value) =>
+                value == null || value.trim().isEmpty ? 'Campo requerido' : null
+          : null,
+    ),
+  );
+
+  static String _fechaInput(dynamic value) => value == null
       ? ''
       : value.toString().substring(
           0,

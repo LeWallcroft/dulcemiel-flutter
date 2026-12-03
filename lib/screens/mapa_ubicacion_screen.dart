@@ -21,7 +21,27 @@ class MapaUbicacionScreen extends StatefulWidget {
 class _MapaUbicacionScreenState extends State<MapaUbicacionScreen> {
   late final UbicacionViewModel _vm;
   GoogleMapController? _controller;
-  static const _lima = LatLng(-12.0464, -77.0428);
+  final _latitud = TextEditingController();
+  final _longitud = TextEditingController();
+  String? _errorCoordenadas;
+
+  void _usarCoordenadas() {
+    final latitud = double.tryParse(_latitud.text.trim().replaceAll(',', '.'));
+    final longitud = double.tryParse(
+      _longitud.text.trim().replaceAll(',', '.'),
+    );
+    if (latitud == null ||
+        longitud == null ||
+        !latitud.isFinite ||
+        !longitud.isFinite ||
+        latitud.abs() > 90 ||
+        longitud.abs() > 180) {
+      setState(() => _errorCoordenadas = 'Escribe coordenadas válidas.');
+      return;
+    }
+    setState(() => _errorCoordenadas = null);
+    _vm.seleccionar(Coordenada(latitud: latitud, longitud: longitud));
+  }
 
   @override
   void initState() {
@@ -34,6 +54,8 @@ class _MapaUbicacionScreenState extends State<MapaUbicacionScreen> {
 
   @override
   void dispose() {
+    _latitud.dispose();
+    _longitud.dispose();
     _controller?.dispose();
     _vm.dispose();
     super.dispose();
@@ -57,7 +79,7 @@ class _MapaUbicacionScreenState extends State<MapaUbicacionScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'Toca el mapa para marcar dónde recibirás tu pedido. También puedes usar tu ubicación actual.',
+                    'Usa tu ubicación actual o escribe las coordenadas de entrega. Puedes ajustar el punto en el mapa cuando esté disponible.',
                   ),
                   if (_vm.state.hasError) ...[
                     const SizedBox(height: 8),
@@ -84,23 +106,59 @@ class _MapaUbicacionScreenState extends State<MapaUbicacionScreen> {
               ),
             ),
             Expanded(
-              child: GoogleMap(
-                initialCameraPosition: CameraPosition(
-                  target: position ?? _lima,
-                  zoom: selected == null ? 12 : 16,
-                ),
-                onMapCreated: (controller) => _controller = controller,
-                onTap: widget.soloLectura
-                    ? null
-                    : (point) => _vm.seleccionar(
-                        Coordenada(
-                          latitud: point.latitude,
-                          longitud: point.longitude,
-                        ),
+              child: position == null
+                  ? widget.soloLectura
+                        ? const Center(
+                            child: Text('No hay una ubicación registrada.'),
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.all(12),
+                            children: [
+                              TextField(
+                                controller: _latitud,
+                                decoration: const InputDecoration(
+                                  labelText: 'Latitud',
+                                ),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      signed: true,
+                                      decimal: true,
+                                    ),
+                              ),
+                              TextField(
+                                controller: _longitud,
+                                decoration: const InputDecoration(
+                                  labelText: 'Longitud',
+                                ),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      signed: true,
+                                      decimal: true,
+                                    ),
+                              ),
+                              if (_errorCoordenadas case final error?)
+                                Text(error),
+                              TextButton(
+                                onPressed: _usarCoordenadas,
+                                child: const Text('Marcar coordenadas'),
+                              ),
+                            ],
+                          )
+                  : GoogleMap(
+                      initialCameraPosition: CameraPosition(
+                        target: position,
+                        zoom: 16,
                       ),
-                markers: position == null
-                    ? const {}
-                    : {
+                      onMapCreated: (controller) => _controller = controller,
+                      onTap: widget.soloLectura
+                          ? null
+                          : (point) => _vm.seleccionar(
+                              Coordenada(
+                                latitud: point.latitude,
+                                longitud: point.longitude,
+                              ),
+                            ),
+                      markers: {
                         Marker(
                           markerId: const MarkerId('ubicacion_entrega'),
                           position: position,
@@ -115,11 +173,11 @@ class _MapaUbicacionScreenState extends State<MapaUbicacionScreen> {
                                 ),
                         ),
                       },
-                myLocationEnabled: false,
-                myLocationButtonEnabled: false,
-                mapToolbarEnabled: false,
-                zoomControlsEnabled: true,
-              ),
+                      myLocationEnabled: false,
+                      myLocationButtonEnabled: false,
+                      mapToolbarEnabled: false,
+                      zoomControlsEnabled: true,
+                    ),
             ),
             SafeArea(
               top: false,

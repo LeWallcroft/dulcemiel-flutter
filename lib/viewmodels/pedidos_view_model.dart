@@ -13,6 +13,8 @@ class PedidosViewModel extends ChangeNotifier {
   UiState<String> actionState = UiState.initial();
   List<Pedido> get pedidos => state.data ?? const [];
   DetallePedido? get detalle => detailState.data;
+  bool desdeCopia = false;
+  bool detalleDesdeCopia = false;
   bool get cargando => state.isLoading || detailState.isLoading;
   String? get error => actionState.hasError
       ? actionState.message
@@ -27,7 +29,9 @@ class PedidosViewModel extends ChangeNotifier {
     state = UiState.loading(previous: state.data);
     notifyListeners();
     try {
-      final result = await _repository.cargarPedidos();
+      final result = await _repository.cargarPedidos(
+        indicarCopia: (valor) => desdeCopia = valor,
+      );
       state = result.isEmpty ? UiState.empty(result) : UiState.success(result);
     } catch (e) {
       state = UiState.error(
@@ -40,10 +44,16 @@ class PedidosViewModel extends ChangeNotifier {
   }
 
   Future<void> cargarDetalle(int id) async {
-    detailState = UiState.loading(previous: detailState.data);
+    detalleDesdeCopia = false;
+    detailState = UiState.loading();
     notifyListeners();
     try {
-      detailState = UiState.success(await _repository.cargarDetalle(id));
+      detailState = UiState.success(
+        await _repository.cargarDetalle(
+          id,
+          indicarCopia: (valor) => detalleDesdeCopia = valor,
+        ),
+      );
     } catch (e) {
       detailState = UiState.error(
         e is ApiException
